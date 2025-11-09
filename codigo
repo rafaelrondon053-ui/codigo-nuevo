@@ -1,0 +1,645 @@
+# === MURO BOXBOTSPR (Versión Dorada Final + Mensajes Privados) — RECONSTRUIDO COMPLETO ===
+import json
+import os
+from datetime import datetime
+from urllib.parse import urlparse
+
+ARCHIVO_USUARIOS = "usuarios.json"
+ARCHIVO_MURO = "muro.json"
+ARCHIVO_MENSAJES = "mensajes.json"
+
+regiones = ["Carolina", "Caguas", "Ponce", "San Juan", "Mayagüez"]
+categorias = ["Lugar o Establecimiento", "Juegos", "Comida", "Otros"]
+
+# ---------------------------
+# Cargar / Guardar datos
+# ---------------------------
+def cargar_archivo(nombre, por_defecto):
+    if os.path.exists(nombre):
+        try:
+            with open(nombre, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return por_defecto
+    return por_defecto
+
+usuarios = cargar_archivo(ARCHIVO_USUARIOS, {})
+muro = cargar_archivo(ARCHIVO_MURO, [])
+mensajes = cargar_archivo(ARCHIVO_MENSAJES, [])
+
+filtro_actual = {"categoria": None, "region": None}
+
+def guardar_datos():
+    with open(ARCHIVO_USUARIOS, "w", encoding="utf-8") as f:
+        json.dump(usuarios, f, indent=2, ensure_ascii=False)
+    with open(ARCHIVO_MURO, "w", encoding="utf-8") as f:
+        json.dump(muro, f, indent=2, ensure_ascii=False)
+    with open(ARCHIVO_MENSAJES, "w", encoding="utf-8") as f:
+        json.dump(mensajes, f, indent=2, ensure_ascii=False)
+
+# ---------------------------
+# Registro e inicio de sesión
+# ---------------------------
+def registrar_usuario():
+    print("\n=== REGISTRO BOXBOTSPR ===")
+    nombre_completo = input("Nombre completo: ").strip()
+    usuario = input("Elige un nombre de usuario: ").strip()
+    if not usuario:
+        print("❌ Debes ingresar un nombre de usuario.")
+        return None
+    if usuario in usuarios:
+        print("❌ Este usuario ya existe.")
+        return None
+
+    email = input("Correo electrónico: ").strip()
+    contrasena = input("Crea una contraseña: ").strip()
+    confirmar = input("Confirma tu contraseña: ").strip()
+    if contrasena != confirmar:
+        print("❌ Las contraseñas no coinciden.")
+        return None
+
+    foto = input("Foto (opcional, ejemplo: foto1.png): ").strip() or None
+
+    usuarios[usuario] = {
+        "nombre_completo": nombre_completo,
+        "email": email,
+        "password": contrasena,
+        "foto": foto,
+        "comentario": None,
+        "enlaces": {}
+    }
+
+    guardar_datos()
+    print(f"\n✅ Registro exitoso, bienvenido {usuario}.")
+    return usuario
+
+def iniciar_sesion():
+    print("\n=== INICIAR SESIÓN ===")
+    usuario = input("Usuario: ").strip()
+    if usuario not in usuarios:
+        print("❌ Usuario no encontrado.")
+        return None
+    contrasena = input("Contraseña: ").strip()
+    if usuarios[usuario]["password"] != contrasena:
+        print("❌ Contraseña incorrecta.")
+        return None
+
+    # contar mensajes nuevos
+    nuevos = sum(1 for m in mensajes if m["para"] == usuario and not m.get("leido", False))
+    if nuevos:
+        print(f"\n📩 Tienes {nuevos} mensaje(s) nuevo(s).")
+    print(f"\n✅ Bienvenido {usuario}.\n")
+    return usuario
+
+# ---------------------------
+# Plantillas y generación de enlaces
+# ---------------------------
+sitios = {
+    "youtube.com": "YouTube", "instagram.com": "Instagram", "facebook.com": "Facebook",
+    "twitter.com": "Twitter / X", "x.com": "Twitter / X", "tiktok.com": "TikTok",
+    "roblox.com": "Roblox", "discord.com": "Discord", "github.com": "GitHub",
+    "twitch.tv": "Twitch", "reddit.com": "Reddit", "spotify.com": "Spotify",
+    "linkedin.com": "LinkedIn", "snapchat.com": "Snapchat", "pinterest.com": "Pinterest"
+}
+
+enlaces = {
+    "Roblox": "https://www.roblox.com/@{}",
+    "Minecraft": "https://namemc.com/profile/{}",
+    "YouTube": "https://www.youtube.com/@{}",
+    "Instagram": "https://www.instagram.com/{}/",
+    "Facebook": "https://www.facebook.com/{}/",
+    "TikTok": "https://www.tiktok.com/@{}",
+    "Discord": "https://discord.com/users/{}",
+    "GitHub": "https://github.com/{}",
+    "Twitch": "https://www.twitch.tv/{}",
+    "Twitter / X": "https://x.com/{}",
+    "LinkedIn": "https://www.linkedin.com/in/{}/",
+    "Spotify": "https://open.spotify.com/user/{}",
+    "Reddit": "https://www.reddit.com/user/{}",
+    "Snapchat": "https://www.snapchat.com/add/{}",
+    "Pinterest": "https://www.pinterest.com/{}/"
+}
+
+def generar_enlace(plataforma, usuario_plat):
+    usuario_plat = usuario_plat.strip().lstrip("@")
+    plantilla = enlaces.get(plataforma)
+    if plantilla:
+        return plantilla.format(usuario_plat)
+    return usuario_plat
+
+def agregar_enlace(usuario):
+    print("\n💬 Agregar enlace — elige primero la red/plataforma:")
+    plataformas = list(enlaces.keys())
+    for i, p in enumerate(plataformas, 1):
+        print(f"{i}. {p}")
+    print(f"{len(plataformas)+1}. Otra / Pegar enlace completo")
+
+    sel = input("👉 Selecciona una plataforma (número): ").strip()
+    if not sel.isdigit() or int(sel) not in range(1, len(plataformas)+2):
+        print("❌ Opción inválida.")
+        return
+    sel_idx = int(sel) - 1
+
+    if sel_idx == len(plataformas):
+        nombre_personalizado = input("👤 Nombre para mostrar del enlace: ").strip() or "Otro"
+        entrada = input("🔗 Pega tu enlace completo: ").strip()
+        if not entrada:
+            print("❌ No ingresaste nada.")
+            return
+        if not entrada.startswith("http"):
+            entrada = "https://" + entrada
+        usuarios[usuario]["enlaces"][nombre_personalizado] = entrada
+        guardar_datos()
+        print(f"✅ {nombre_personalizado}: {entrada}")
+        return
+
+    plataforma = plataformas[sel_idx]
+    print(f"\nHas elegido: {plataforma}")
+    print("1. Usar nombre de usuario")
+    print("2. Pegar enlace completo")
+    opcion = input("👉 Elige una opción: ").strip()
+
+    if opcion == "1":
+        nombre_usuario = input(f"👤 Ingresa tu nombre de usuario en {plataforma}: ").strip()
+        if not nombre_usuario:
+            print("❌ No ingresaste nombre de usuario.")
+            return
+        enlace = generar_enlace(plataforma, nombre_usuario)
+    elif opcion == "2":
+        enlace = input("🔗 Pega tu enlace completo: ").strip()
+        if not enlace:
+            print("❌ No ingresaste enlace.")
+            return
+        if not enlace.startswith("http"):
+            enlace = "https://" + enlace
+    else:
+        print("❌ Opción inválida.")
+        return
+
+    usuarios[usuario]["enlaces"][plataforma] = enlace
+    guardar_datos()
+    print(f"✅ Enlace agregado: {enlace}")
+
+# ---------------------------
+# Buscar amigos (lista) + ver perfil interactivo
+# ---------------------------
+def buscar_amigos():
+    print("\n=== BUSCAR AMIGOS BOXBOTSPR ===")
+    if not usuarios:
+        print("⚠️ No hay usuarios registrados aún.\n")
+        return
+
+    lista_usuarios = list(usuarios.keys())
+    for i, nombre_usuario in enumerate(lista_usuarios, 1):
+        datos = usuarios[nombre_usuario]
+        nombre = datos.get("nombre_completo") or nombre_usuario
+        foto = datos.get("foto") or "Sin foto"
+        pin = f"BBpin-{abs(hash(nombre_usuario)) % 999999}"
+        print(f"{i}. {nombre} ({nombre_usuario})\n   🔹 {pin}\n   🖼️ {foto}\n")
+
+    print(f"{len(lista_usuarios)+1}. Volver")
+    sel = input("👉 Número de usuario para ver perfil (o el número 'Volver'): ").strip()
+    if not sel.isdigit():
+        print("❌ Opción inválida.")
+        return
+    idx = int(sel)
+    if idx == len(lista_usuarios) + 1:
+        return
+    if idx < 1 or idx > len(lista_usuarios):
+        print("❌ Opción inválida.")
+        return
+
+    usuario_seleccionado = lista_usuarios[idx - 1]
+    ver_perfil_interactivo(usuario_seleccionado)
+
+def ver_perfil_interactivo(usuario):
+    datos = usuarios.get(usuario)
+    if not datos:
+        print("❌ Usuario no encontrado.")
+        return
+
+    nombre = datos.get("nombre_completo") or usuario
+    foto = datos.get("foto") or "Sin foto"
+    comentario = datos.get("comentario") or "Sin comentario"
+    pin = f"BBpin-{abs(hash(usuario)) % 999999}"
+
+    print("\n" + "═" * 42)
+    print("🟡 PERFIL BOXBOTSPR 🟡")
+    print("═" * 42)
+    print("┌───────────────────────────┐")
+    print(f"│        [🖼️ {foto}]        │")
+    print("└───────────────────────────┘")
+    print(f"👤 Usuario: {usuario}")
+    print(f"🔹 {pin}")
+    print(f"💬 \"{comentario}\"")
+    print(f"Nombre completo: {nombre}")
+    print(f"📧 {datos['email']}\n")
+
+    print("🔗 Enlaces guardados:")
+    if datos["enlaces"]:
+        for nombre_enlace, link in datos["enlaces"].items():
+            print(f" - {nombre_enlace}: {link}")
+    else:
+        print(" (Sin enlaces aún)")
+
+    print("\n" + "═" * 26)
+    print("1. Agregar enlace (a este perfil si es tuyo)")
+    print("2. Editar comentario (si es tu perfil)")
+    print("3. Enviar mensaje privado")
+    print("4. Volver")
+
+    opcion = input("\n👉 Elige una opción: ").strip()
+    if opcion == "1":
+        print("❗ Esta acción modifica TU perfil. Si quieres agregar enlace a tu perfil, abre tu perfil desde el menú principal.")
+    elif opcion == "2":
+        print("❗ Para editar comentario debes entrar a tu propio perfil desde el menú principal.")
+    elif opcion == "3":
+        remitente = input("👤 Tu usuario (remitente): ").strip()
+        if remitente not in usuarios:
+            print("❌ Remitente no válido.")
+        else:
+            enviar_mensaje(remitente, destinatario=usuario)
+    elif opcion == "4":
+        return
+    else:
+        print("⚠️ Opción no válida.\n")
+
+# ---------------------------
+# Publicar (comentario / enlace / enlace_resaltado)
+# ---------------------------
+def publicar(usuario, tipo="comentario"):
+    print("\n=== NUEVA PUBLICACIÓN ===")
+
+    if tipo in ["enlace", "enlace_resaltado"]:
+        if not usuarios[usuario]["enlaces"]:
+            print("⚠️ No tienes enlaces guardados en tu perfil. Agrega enlaces primero.")
+            return
+
+    if tipo == "enlace_resaltado":
+        confirmar = input("💲 ¿Deseas pagar $3.00 USD para resaltar tu publicación? (s/n): ").strip().lower()
+        if confirmar != "s":
+            print("❌ Publicación cancelada. No se confirmó el pago.")
+            return
+        else:
+            print("✅ Pago confirmado. Puedes continuar.\n")
+
+    print("\n📍 Elige tu región:")
+    for i, r in enumerate(regiones, 1):
+        print(f"{i}. {r}")
+    sel_region = input("👉 Número de región: ").strip()
+    if not sel_region.isdigit() or int(sel_region) not in range(1, len(regiones)+1):
+        print("❌ Opción inválida.")
+        return
+    region = regiones[int(sel_region) - 1]
+
+    print("\n📦 Elige una categoría:")
+    for i, c in enumerate(categorias, 1):
+        print(f"{i}. {c}")
+    sel_categoria = input("👉 Número de categoría: ").strip()
+    if not sel_categoria.isdigit() or int(sel_categoria) not in range(1, len(categorias)+1):
+        print("❌ Opción inválida.")
+        return
+    categoria = categorias[int(sel_categoria) - 1]
+
+    comentario = input("💬 Escribe tu comentario o descripción: ").strip()
+    if not comentario:
+        print("❌ No puedes publicar vacío.")
+        return
+
+    contenido = f"{usuario}: {comentario} 📍 {region} [{categoria}]"
+
+    if tipo in ["enlace", "enlace_resaltado"]:
+        print("\n🔗 Compartiendo enlaces guardados del perfil...")
+        for nombre_enlace, link in usuarios[usuario]["enlaces"].items():
+            contenido += f"\n   🔗 {nombre_enlace}: {link}"
+
+    if tipo == "enlace_resaltado":
+        contenido += "\n   🌟 Enlace resaltado (pago confirmado)."
+
+    muro.append({
+        "usuario": usuario,
+        "contenido": contenido,
+        "likes": 0,
+        "comentarios": []
+    })
+    guardar_datos()
+    print("✅ Publicación agregada al muro.\n")
+
+# ---------------------------
+# Mostrar / filtrar muro
+# ---------------------------
+def mostrar_muro(filtro_categoria=None, filtro_region=None):
+    print("\n=== MURO DE PUBLICACIONES ===")
+    if not muro:
+        print("(El muro está vacío por ahora)\n")
+        return False
+
+    filtradas = []
+    for post in muro:
+        if filtro_categoria and f"[{filtro_categoria}]" not in post["contenido"]:
+            continue
+        if filtro_region and f"📍 {filtro_region}" not in post["contenido"]:
+            continue
+        filtradas.append(post)
+
+    if not filtradas:
+        print("⚠️ No hay publicaciones que coincidan con el filtro.\n")
+        return False
+
+    for i, post in enumerate(filtradas, 1):
+        print(f"{i}. {post['contenido']}")
+        print(f"   ❤️ Me gusta: {post.get('likes',0)}   💬 Comentarios: {len(post.get('comentarios', []))}")
+        if post.get("comentarios"):
+            for c in post["comentarios"]:
+                print(f"      - {c}")
+        print()
+    return True
+
+def filtrar_muro():
+    print("\n=== FILTRAR PUBLICACIONES ===")
+    print("1. Filtrar por Región")
+    print("2. Filtrar por Categoría")
+    print("3. Filtrar por Ambas")
+    print("4. Mostrar todo (quitar filtro)")
+    sel = input("👉 Elige una opción: ").strip()
+
+    if sel == "1":
+        print("\nSelecciona una región:")
+        for i, r in enumerate(regiones, 1):
+            print(f"{i}. {r}")
+        rsel = input("👉 Número: ").strip()
+        if not rsel.isdigit() or int(rsel) not in range(1, len(regiones)+1):
+            print("❌ Opción inválida.")
+            return
+        region = regiones[int(rsel)-1]
+        mostrar_muro(filtro_region=region)
+
+    elif sel == "2":
+        print("\nSelecciona una categoría:")
+        for i, c in enumerate(categorias, 1):
+            print(f"{i}. {c}")
+        csel = input("👉 Número: ").strip()
+        if not csel.isdigit() or int(csel) not in range(1, len(categorias)+1):
+            print("❌ Opción inválida.")
+            return
+        categoria = categorias[int(csel)-1]
+        mostrar_muro(filtro_categoria=categoria)
+
+    elif sel == "3":
+        print("\nSelecciona región y categoría:")
+        for i, r in enumerate(regiones, 1):
+            print(f"{i}. {r}")
+        rsel = input("👉 Región #: ").strip()
+        for i, c in enumerate(categorias, 1):
+            print(f"{i}. {c}")
+        csel = input("👉 Categoría #: ").strip()
+        if not rsel.isdigit() or not csel.isdigit():
+            print("❌ Opción inválida.")
+            return
+        region = regiones[int(rsel)-1]
+        categoria = categorias[int(csel)-1]
+        mostrar_muro(filtro_region=region, filtro_categoria=categoria)
+
+    elif sel == "4":
+        mostrar_muro()
+
+    else:
+        print("⚠️ Opción no válida.\n")
+
+# ---------------------------
+# Me gusta / comentar / borrar
+# ---------------------------
+def dar_me_gusta():
+    if not muro:
+        print("⚠️ No hay publicaciones para dar me gusta.\n")
+        return
+    if not mostrar_muro():
+        return
+    sel = input("❤️ Número de publicación para dar 'Me gusta': ").strip()
+    if not sel.isdigit() or int(sel) not in range(1, len(muro)+1):
+        print("❌ Opción inválida.")
+        return
+    muro[int(sel)-1]["likes"] = muro[int(sel)-1].get("likes",0) + 1
+    guardar_datos()
+    print("✅ ¡Te gustó esta publicación!\n")
+
+def comentar_publicacion(usuario):
+    if not muro:
+        print("⚠️ No hay publicaciones para comentar.\n")
+        return
+    if not mostrar_muro():
+        return
+    sel = input("💬 Número de publicación para comentar: ").strip()
+    if not sel.isdigit() or int(sel) not in range(1, len(muro)+1):
+        print("❌ Opción inválida.")
+        return
+    comentario = input("✏️ Escribe tu comentario: ").strip()
+    if not comentario:
+        print("❌ Comentario vacío.")
+        return
+    muro[int(sel)-1]["comentarios"].append(f"{usuario}: {comentario}")
+    guardar_datos()
+    print("✅ Comentario agregado.\n")
+
+def borrar_publicacion():
+    if not muro:
+        print("⚠️ No hay publicaciones para borrar.\n")
+        return
+    if not mostrar_muro():
+        return
+    sel = input("🗑️ Número de publicación a borrar: ").strip()
+    if not sel.isdigit() or int(sel) not in range(1, len(muro)+1):
+        print("❌ Opción inválida.")
+        return
+    eliminado = muro.pop(int(sel)-1)
+    guardar_datos()
+    print(f"✅ Publicación borrada: {eliminado['contenido'][:50]}...\n")
+
+# ---------------------------
+# NUEVO: Mensajes privados
+# ---------------------------
+def enviar_mensaje(remitente, destinatario=None):
+    print("\n=== ENVIAR MENSAJE PRIVADO ===")
+    if destinatario:
+        destinatario_input = destinatario
+    else:
+        destinatario_input = input("👤 Usuario destinatario: ").strip()
+    if destinatario_input not in usuarios:
+        print("❌ Usuario no encontrado.")
+        return
+    texto = input("💬 Escribe tu mensaje: ").strip()
+    if not texto:
+        print("❌ No puedes enviar un mensaje vacío.")
+        return
+
+    mensaje = {
+        "de": remitente,
+        "para": destinatario_input,
+        "texto": texto,
+        "fecha": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "leido": False
+    }
+    mensajes.append(mensaje)
+    guardar_datos()
+    print("✅ Mensaje enviado con éxito.\n")
+
+def ver_mensajes(usuario):
+    print("\n=== BANDEJA DE MENSAJES PRIVADOS ===")
+    recibidos = [m for m in mensajes if m["para"] == usuario]
+    enviados = [m for m in mensajes if m["de"] == usuario]
+
+    print("\n📥 Mensajes recibidos:")
+    if not recibidos:
+        print(" (No tienes mensajes)")
+    else:
+        for idx, m in enumerate(recibidos, 1):
+            estado = " (nuevo)" if not m.get("leido", False) else ""
+            print(f"{idx}. De {m['de']} — {m['fecha']}{estado}\n   {m['texto']}")
+            m["leido"] = True  # marcar como leído al mostrarse
+    print("\n📤 Mensajes enviados:")
+    if not enviados:
+        print(" (No has enviado mensajes aún)")
+    else:
+        for idx, m in enumerate(enviados, 1):
+            print(f"{idx}. A {m['para']} — {m['fecha']}\n   {m['texto']}")
+    guardar_datos()
+    print()
+
+# ---------------------------
+# Ver perfil propio (con opciones)
+# ---------------------------
+def ver_perfil(usuario):
+    datos = usuarios.get(usuario)
+    if not datos:
+        print("❌ Usuario no encontrado.")
+        return
+
+    nombre = datos.get("nombre_completo") or usuario
+    foto = datos.get("foto") or "Sin foto"
+    comentario = datos.get("comentario") or "Sin comentario"
+    pin = f"BBpin-{abs(hash(usuario)) % 999999}"
+
+    print("\n" + "═" * 42)
+    print("🟡 PERFIL BOXBOTSPR 🟡")
+    print("═" * 42)
+    print("┌───────────────────────────┐")
+    print(f"│        [🖼️ {foto}]        │")
+    print("└───────────────────────────┘")
+    print(f"👤 Usuario: {usuario}")
+    print(f"🔹 {pin}")
+    print(f"💬 \"{comentario}\"")
+    print(f"Nombre completo: {nombre}")
+    print(f"📧 {datos['email']}\n")
+
+    print("🔗 Enlaces guardados:")
+    if datos["enlaces"]:
+        for nombre_enlace, link in datos["enlaces"].items():
+            print(f" - {nombre_enlace}: {link}")
+    else:
+        print(" (Sin enlaces aún)")
+
+    print("\n" + "═" * 26)
+    print("1. Agregar enlace")
+    print("2. Editar comentario")
+    print("3. Volver al muro")
+
+    opcion = input("\n👉 Elige una opción: ").strip()
+    if opcion == "1":
+        agregar_enlace(usuario)
+    elif opcion == "2":
+        nuevo_comentario = input("📝 Escribe tu nuevo comentario: ").strip()
+        usuarios[usuario]["comentario"] = nuevo_comentario or "Sin comentario"
+        guardar_datos()
+        print("✅ Comentario actualizado.\n")
+    elif opcion == "3":
+        return
+    else:
+        print("⚠️ Opción no válida.\n")
+
+# ---------------------------
+# Menú principal del muro
+# ---------------------------
+def menu_muro(usuario):
+    while True:
+        hay_publicaciones = mostrar_muro()
+        print("=== MENÚ DEL MURO BOXBOTSPR ===")
+        print("1. Ver perfil")
+        print("2. Publicar comentario")
+        print("3. Enviar enlace (normal)")
+        print("4. Enlace resaltado ($3.00 USD)")
+        print("5. Filtrar publicaciones")
+        print("6. Buscar amigos")
+        print("7. Enviar mensaje privado")
+        print("8. Ver mensajes")
+        if hay_publicaciones:
+            print("9. Dar 'Me gusta'")
+            print("10. Comentar publicación")
+            print("11. Borrar publicación")
+            print("12. Salir al inicio")
+        else:
+            print("9. Salir al inicio")
+
+        op = input("\n👉 Elige una opción: ").strip()
+
+        if op == "1":
+            ver_perfil(usuario)
+        elif op == "2":
+            publicar(usuario, tipo="comentario")
+        elif op == "3":
+            publicar(usuario, tipo="enlace")
+        elif op == "4":
+            publicar(usuario, tipo="enlace_resaltado")
+        elif op == "5":
+            filtrar_muro()
+        elif op == "6":
+            buscar_amigos()
+        elif op == "7":
+            enviar_mensaje(usuario)
+        elif op == "8":
+            ver_mensajes(usuario)
+        elif op == "9" and hay_publicaciones:
+            dar_me_gusta()
+        elif op == "10" and hay_publicaciones:
+            comentar_publicacion(usuario)
+        elif op == "11" and hay_publicaciones:
+            borrar_publicacion()
+        elif (op == "9" and not hay_publicaciones) or (op == "12" and hay_publicaciones):
+            print("🔙 Cerrando sesión y regresando al inicio...\n")
+            break
+        else:
+            print("⚠️ Opción inválida.\n")
+
+# ---------------------------
+# Menú inicial (registro / login)
+# ---------------------------
+def menu_inicio():
+    while True:
+        print("╔════════════════════════════╗")
+        print("║      BIENVENIDO A          ║")
+        print("║       BOXBOTSPR 🟡         ║")
+        print("╚════════════════════════════╝")
+        print("1. Iniciar sesión")
+        print("2. Registrarse")
+        print("3. Salir")
+        op = input("👉 Elige una opción: ").strip()
+        if op == "1":
+            usuario = iniciar_sesion()
+            if usuario:
+                menu_muro(usuario)
+        elif op == "2":
+            usuario = registrar_usuario()
+            if usuario:
+                menu_muro(usuario)
+        elif op == "3":
+            print("👋 Gracias por usar BOXBOTSPR. ¡Hasta pronto!")
+            break
+        else:
+            print("⚠️ Opción inválida.\n")
+
+# ---------------------------
+# Ejecución principal
+# ---------------------------
+if __name__ == "__main__":
+    while True:
+        menu_inicio()
+1
